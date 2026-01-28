@@ -220,34 +220,72 @@
 
         // Create audio context lazily on first user interaction
         let audioContext = null;
+        let audioUnlocked = false;
         
         function initAudioContext() {
-            if (!audioContext) {
-                audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                // Resume audio context in case it's suspended (iOS requirement)
-                if (audioContext.state === 'suspended') {
-                    audioContext.resume();
+            try {
+                if (!audioContext) {
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
                 }
+                
+                // Resume audio context if suspended (iOS requirement)
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume().then(() => {
+                        console.log('AudioContext resumed');
+                        audioUnlocked = true;
+                    });
+                } else {
+                    audioUnlocked = true;
+                }
+                
+                // Play a silent sound to unlock audio on iOS
+                if (!audioUnlocked) {
+                    const silentOscillator = audioContext.createOscillator();
+                    const silentGain = audioContext.createGain();
+                    silentGain.gain.value = 0;
+                    silentOscillator.connect(silentGain);
+                    silentGain.connect(audioContext.destination);
+                    silentOscillator.start(audioContext.currentTime);
+                    silentOscillator.stop(audioContext.currentTime + 0.001);
+                    audioUnlocked = true;
+                }
+            } catch (e) {
+                console.error('Audio initialization failed:', e);
             }
         }
 
         function playDing() {
-            if (!audioContext) return; // Skip if audio hasn't been initialized
-            
-            const oscillator = audioContext.createOscillator();
-            const gainNode = audioContext.createGain();
-            
-            oscillator.connect(gainNode);
-            gainNode.connect(audioContext.destination);
-            
-            oscillator.frequency.value = 800;
-            oscillator.type = 'sine';
-            
-            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
-            gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 1.2);
-            
-            oscillator.start(audioContext.currentTime);
-            oscillator.stop(audioContext.currentTime + 1.2);
+            try {
+                if (!audioContext || !audioUnlocked) {
+                    console.log('Audio not ready');
+                    return;
+                }
+                
+                // Ensure context is running
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+                
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                oscillator.frequency.value = 800;
+                oscillator.type = 'sine';
+                
+                const now = audioContext.currentTime;
+                gainNode.gain.setValueAtTime(0.3, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+                
+                oscillator.start(now);
+                oscillator.stop(now + 1.2);
+                
+                console.log('Ding played at', now);
+            } catch (e) {
+                console.error('Ding playback failed:', e);
+            }
         }
 
         function formatTime(ms) {
