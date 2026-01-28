@@ -218,10 +218,22 @@
         const stopBtn = document.getElementById('stopBtn');
         const resetBtn = document.getElementById('resetBtn');
 
-        // Create audio context for ding sound
-        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        // Create audio context lazily on first user interaction
+        let audioContext = null;
+        
+        function initAudioContext() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                // Resume audio context in case it's suspended (iOS requirement)
+                if (audioContext.state === 'suspended') {
+                    audioContext.resume();
+                }
+            }
+        }
 
         function playDing() {
+            if (!audioContext) return; // Skip if audio hasn't been initialized
+            
             const oscillator = audioContext.createOscillator();
             const gainNode = audioContext.createGain();
             
@@ -273,6 +285,9 @@
         }
 
         function start() {
+            // Initialize audio context on first user interaction (required for iOS)
+            initAudioContext();
+            
             if (!isRunning) {
                 startTime = Date.now() - elapsedTime;
                 timerInterval = setInterval(updateDisplay, 10);
